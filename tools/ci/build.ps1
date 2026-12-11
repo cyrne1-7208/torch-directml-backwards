@@ -18,8 +18,13 @@ try {
     if (-not $VisualStudio) {
         throw 'Visual Studio 2022 17.1 or newer with the x64 C++ tools is required.'
     }
-    $DevShell = Join-Path $VisualStudio 'Common7\Tools\Launch-VsDevShell.ps1'
-    & $DevShell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+    Import-Module (Join-Path $VisualStudio 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+    # Pin the MSVC toolset; newer STL headers can require a newer Clang than the runner image provides.
+    Enter-VsDevShell -VsInstallPath $VisualStudio -SkipAutomaticLocation `
+        -DevCmdArguments '-arch=amd64 -host_arch=amd64 -vcvars_ver=14.44'
+    if ($env:VCToolsVersion -notlike '14.44.*') {
+        throw "MSVC toolset 14.44 is required: $env:VCToolsVersion"
+    }
     $env:PATH = (Join-Path $env:ProgramFiles 'LLVM\bin') + ';' + $env:PATH
     & clang-cl --version
     if ($LASTEXITCODE -ne 0) { throw 'clang-cl is required.' }
