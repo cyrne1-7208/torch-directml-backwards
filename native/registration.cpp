@@ -14,6 +14,35 @@
 
 namespace torch_dml
 {
+    // Access specifiers do not affect the calling convention; use the constructors exported by the PyTorch DLLs.
+    __declspec(dllimport) void ConstructBoxed(c10::BoxedKernel*,
+                                              std::unique_ptr<c10::OperatorKernel>,
+                                              c10::BoxedKernel::InternalBoxedKernelFunction*) asm(
+        "??0BoxedKernel@c10@@AEAA@V?$unique_ptr@UOperatorKernel@c10@@U?$default_delete@UOperatorKernel@c10@@@std@@@std@@P6AXPEAUOperatorKernel@1@AEBVOperatorHandle@1@VDispatchKeySet@1@PEAV?$vector@UIValue@c10@@V?$allocator@UIValue@c10@@@std@@@3@@Z@Z");
+    __declspec(dllimport) void ConstructKernel(c10::KernelFunction*,
+                                               c10::BoxedKernel,
+                                               void*,
+                                               void*) asm("??0KernelFunction@c10@@AEAA@VBoxedKernel@1@PEAX1@Z");
+    __declspec(dllimport) void ConstructCpp(torch::CppFunction*,
+                                            c10::KernelFunction,
+                                            std::optional<c10::impl::CppSignature>,
+                                            std::unique_ptr<c10::FunctionSchema>) asm(
+        "??0CppFunction@torch@@AEAA@VKernelFunction@c10@@V?$optional@VCppSignature@impl@c10@@@std@@V?$unique_ptr@UFunctionSchema@c10@@U?$default_delete@UFunctionSchema@c10@@@std@@@5@@Z");
+    __declspec(dllimport) torch::Library*
+    RegisterImpl(torch::Library*, const char*, torch::CppFunction&&, torch::_RegisterOrVerify) asm(
+        "?_impl@Library@torch@@AEGAAAEAV12@PEBD$$QEAVCppFunction@2@W4_RegisterOrVerify@2@@Z");
+    __declspec(dllimport) torch::Library* RegisterFallback(torch::Library*, torch::CppFunction&&) asm(
+        "?_fallback@Library@torch@@AEGAAAEAV12@$$QEAVCppFunction@2@@Z");
+} // namespace torch_dml
+
+namespace
+{
+    using torch_dml::ConstructBoxed;
+    using torch_dml::ConstructCpp;
+    using torch_dml::ConstructKernel;
+    using torch_dml::RegisterFallback;
+    using torch_dml::RegisterImpl;
+
     using Boxed = c10::BoxedKernel;
     using Kernel = c10::KernelFunction;
     using Signature = std::optional<c10::impl::CppSignature>;
@@ -38,22 +67,22 @@ namespace torch_dml
     template <typename... Args>
     auto StringSignature()
     {
-        using S = c10::impl::CppSignature;
-        return std::pair{S::make<at::Tensor&(Args...)>(),
-                         S::make<at::Tensor&(typename CurrentArgument<Args>::type...)>()};
+        using CppSignature = c10::impl::CppSignature;
+        return std::pair{CppSignature::make<at::Tensor&(Args...)>(),
+                         CppSignature::make<at::Tensor&(typename CurrentArgument<Args>::type...)>()};
     }
 
     Signature CurrentSignature(Signature signature)
     {
         // Convert only the five signatures in the original DLL; let PyTorch report other mismatches normally.
-        using T = const at::Tensor&;
-        using O = at::Tensor&;
-        using V = c10::basic_string_view<char>;
-        const std::array pairs{StringSignature<T, V, O>(),
-                               StringSignature<T, T, V, O>(),
-                               StringSignature<T, T, std::optional<V>, O>(),
-                               StringSignature<T, int64_t, T, T, V, O>(),
-                               StringSignature<T, int64_t, T, const at::Scalar&, V, O>()};
+        using Input = const at::Tensor&;
+        using Output = at::Tensor&;
+        using String = c10::basic_string_view<char>;
+        const std::array pairs{StringSignature<Input, String, Output>(),
+                               StringSignature<Input, Input, String, Output>(),
+                               StringSignature<Input, Input, std::optional<String>, Output>(),
+                               StringSignature<Input, int64_t, Input, Input, String, Output>(),
+                               StringSignature<Input, int64_t, Input, const at::Scalar&, String, Output>()};
         if (signature)
         {
             for (const auto& [old, current] : pairs)
@@ -90,22 +119,6 @@ namespace torch_dml
     static_assert(sizeof(LegacyKernel) == 32 && sizeof(LegacyCppFunction) == 96);
     static_assert(sizeof(torch::CppFunction) == 104 && sizeof(torch::Library) == 120);
     static_assert(std::is_trivially_copyable_v<std::optional<c10::DispatchKey>>);
-
-    // Access specifiers do not affect the calling convention; use the constructors exported by the PyTorch DLLs.
-    __declspec(dllimport) void
-    ConstructBoxed(Boxed*, std::unique_ptr<c10::OperatorKernel>, Boxed::InternalBoxedKernelFunction*) asm(
-        "??0BoxedKernel@c10@@AEAA@V?$unique_ptr@UOperatorKernel@c10@@U?$default_delete@UOperatorKernel@c10@@@std@@@std@@P6AXPEAUOperatorKernel@1@AEBVOperatorHandle@1@VDispatchKeySet@1@PEAV?$vector@UIValue@c10@@V?$allocator@UIValue@c10@@@std@@@3@@Z@Z");
-    __declspec(dllimport) void ConstructKernel(Kernel*,
-                                               Boxed,
-                                               void*,
-                                               void*) asm("??0KernelFunction@c10@@AEAA@VBoxedKernel@1@PEAX1@Z");
-    __declspec(dllimport) void ConstructCpp(torch::CppFunction*, Kernel, Signature, Schema) asm(
-        "??0CppFunction@torch@@AEAA@VKernelFunction@c10@@V?$optional@VCppSignature@impl@c10@@@std@@V?$unique_ptr@UFunctionSchema@c10@@U?$default_delete@UFunctionSchema@c10@@@std@@@5@@Z");
-    __declspec(dllimport) torch::Library*
-    RegisterImpl(torch::Library*, const char*, torch::CppFunction&&, torch::_RegisterOrVerify) asm(
-        "?_impl@Library@torch@@AEGAAAEAV12@PEBD$$QEAVCppFunction@2@W4_RegisterOrVerify@2@@Z");
-    __declspec(dllimport) torch::Library* RegisterFallback(torch::Library*, torch::CppFunction&&) asm(
-        "?_fallback@Library@torch@@AEGAAAEAV12@$$QEAVCppFunction@2@@Z");
 
     // Destroy objects on exception only after their DLL constructor has completed.
     template <typename T>
@@ -147,7 +160,8 @@ namespace torch_dml
                          CurrentSignature(std::move(old.signature)),
                          std::move(old.schema))
         {
-            // dispatch_ is the same leading optional<DispatchKey> in both versions; current APIs manage the remaining fields.
+            // dispatch_ is the same leading optional<DispatchKey> in both versions;
+            // current APIs manage the remaining fields.
             std::memcpy(static_cast<void*>(Get()), &old.dispatch, sizeof(old.dispatch));
             std::move(*Get()).debug(std::move(old.debug));
         }
@@ -173,9 +187,7 @@ namespace torch_dml
             nullptr);
         return RegisterImpl(self, name, std::move(*current.Get()), mode);
     }
-} // namespace torch_dml
-
-using namespace torch_dml;
+} // namespace
 
 extern "C" __declspec(dllexport) LegacyKernel* tdml_kernel_construct(LegacyKernel* self,
                                                                      std::unique_ptr<c10::OperatorKernel> functor,
@@ -219,17 +231,17 @@ extern "C" __declspec(dllexport) torch::Library* tdml_library_impl(torch::Librar
     if (opName.starts_with("aten::"))
         opName.remove_prefix(6);
     if (opName == "_cdist_forward")
-        return RegisterOp(self, name, &CdistForward, mode);
+        return RegisterOp(self, name, &torch_dml::CdistForward, mode);
     if (opName == "_cdist_forward.out")
-        return RegisterOp(self, name, &CdistForwardOut, mode);
+        return RegisterOp(self, name, &torch_dml::CdistForwardOut, mode);
     if (opName == "_unique2")
-        return RegisterOp(self, name, &Unique2, mode);
+        return RegisterOp(self, name, &torch_dml::Unique2, mode);
     if (opName == "_unique2.out")
-        return RegisterOp(self, name, &Unique2Out, mode);
+        return RegisterOp(self, name, &torch_dml::Unique2Out, mode);
     if (opName == "_prelu_kernel")
-        return RegisterOp(self, name, &PreluKernel, mode);
+        return RegisterOp(self, name, &torch_dml::PreluKernel, mode);
     if (opName == "_prelu_kernel_backward")
-        return RegisterOp(self, name, &PreluKernelBackward, mode);
+        return RegisterOp(self, name, &torch_dml::PreluKernelBackward, mode);
 
     CurrentFunction current(function);
     return RegisterImpl(self, name, std::move(*current.Get()), mode);

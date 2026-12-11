@@ -17,18 +17,21 @@
 #include <thread>
 #include <utility>
 
-using Nms = at::Tensor* (*)(at::Tensor*, const at::Tensor&, const at::Tensor&, double);
-
-at::Tensor CallNms(Nms function, const at::Tensor& boxes, const at::Tensor& scores, double threshold)
+namespace
 {
-    alignas(at::Tensor) std::byte storage[sizeof(at::Tensor)];
-    auto* output = function(reinterpret_cast<at::Tensor*>(storage), boxes, scores, threshold);
-    at::Tensor result = std::move(*output);
-    output->~Tensor();
-    return result;
-}
+    using Nms = at::Tensor* (*)(at::Tensor*, const at::Tensor&, const at::Tensor&, double);
 
-extern "C" __declspec(dllexport) int tdml_check_native(void* module, unsigned nmsRva, unsigned tensorRva)
+    at::Tensor CallNms(Nms function, const at::Tensor& boxes, const at::Tensor& scores, double threshold)
+    {
+        alignas(at::Tensor) std::byte storage[sizeof(at::Tensor)];
+        auto* output = function(reinterpret_cast<at::Tensor*>(storage), boxes, scores, threshold);
+        at::Tensor result = std::move(*output);
+        output->~Tensor();
+        return result;
+    }
+} // namespace
+
+extern "C" __declspec(dllexport) int tdml_check_native(void* module, uint32_t nmsRva, uint32_t tensorRva)
 {
     try
     {
@@ -43,7 +46,7 @@ extern "C" __declspec(dllexport) int tdml_check_native(void* module, unsigned nm
         fallback(operation, &stack, false);
         TORCH_CHECK(stack.size() == 1 && at::equal(stack[0].toTensor(), at::add(left, right)),
                     "In-module CPU fallback returned the wrong value");
-        std::puts("PASS: actual in-module four-argument CPU fallback");
+        std::puts("PASS actual in-module four-argument CPU fallback");
 
         using Construct =
             c10::TensorImpl* (*)(void*, c10::DispatchKeySet, caffe2::TypeMeta, std::optional<c10::Device>);
@@ -59,7 +62,7 @@ extern "C" __declspec(dllexport) int tdml_check_native(void* module, unsigned nm
                     "Detached Tensor metadata changed");
         detached.reset();
         delete tensor;
-        std::puts("PASS: in-module Tensor construction, detach and destruction");
+        std::puts("PASS in-module Tensor construction, detach and destruction");
 
         auto nms = reinterpret_cast<Nms>(image + nmsRva);
         // The first two boxes have IoU 1/3, so the result must change with the threshold.
@@ -80,13 +83,13 @@ extern "C" __declspec(dllexport) int tdml_check_native(void* module, unsigned nm
             rejected = std::string(error.what()).find("boxes should have 4 elements") != std::string::npos;
         }
         TORCH_CHECK(rejected, "Invalid NMS input did not propagate an exception");
-        std::puts("PASS: in-module NMS and exception unwinding");
+        std::puts("PASS in-module NMS and exception unwinding");
 
         const auto& hooks = at::detail::getPrivateUse1Hooks();
         TORCH_CHECK(hooks.isBuilt(), "PrivateUse1 hooks report not built");
         TORCH_CHECK(hooks.isAvailable() == (hooks.deviceCount() > 0), "isAvailable inconsistent with deviceCount");
         TORCH_CHECK(!hooks.hasPrimaryContext(0), "Primary context unexpectedly initialized before any GPU work");
-        std::puts("PASS: in-module GeneratorHooks (isBuilt, isAvailable, deviceCount, hasPrimaryContext)");
+        std::puts("PASS in-module GeneratorHooks (isBuilt, isAvailable, deviceCount, hasPrimaryContext)");
 
         return 0;
     }
@@ -137,7 +140,7 @@ namespace
     };
 
     static_assert(offsetof(Queue, fence) == 0x10 && offsetof(ExecutionContext, state) == 0x50);
-}
+} // namespace
 
 extern "C" __declspec(dllexport) int tdml_check_synchronization(void* module, int index)
 {
@@ -150,7 +153,8 @@ extern "C" __declspec(dllexport) int tdml_check_synchronization(void* module, in
         auto value = at::ones({32, 32}, at::TensorOptions().device(device));
         auto output = at::empty_like(value);
         at::mm_out(output, value, value);
-        output.cpu(); // Compile and allocate before blocking the queue.
+        // Compile and allocate before blocking the queue.
+        output.cpu();
 
         auto* image = static_cast<std::byte*>(module);
         auto* manager = **reinterpret_cast<std::byte***>(image + 0x1d3ce8);
@@ -170,10 +174,12 @@ extern "C" __declspec(dllexport) int tdml_check_synchronization(void* module, in
             ComPtr<ID3D12Fence> gate;
             TORCH_CHECK(SUCCEEDED(d3dDevice->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&gate))),
                         "Cannot create the independent queue gate");
-            std::unique_ptr<void, decltype(&CloseHandle)> ready(CreateEventW(nullptr, FALSE, FALSE, nullptr), &CloseHandle);
+            std::unique_ptr<void, decltype(&CloseHandle)> ready(CreateEventW(nullptr, FALSE, FALSE, nullptr),
+                                                                &CloseHandle);
             TORCH_CHECK(ready, "Cannot create the gate control event");
             std::atomic<HRESULT> releaseResult{E_PENDING};
-            // Arm the short delay after enqueueing. The timeout also releases a queue blocked during setup or unwinding.
+            // Arm the short delay after enqueueing.
+            // The timeout also releases a queue blocked during setup or unwinding.
             std::jthread release([&]
             {
                 if (WaitForSingleObject(ready.get(), 10000) == WAIT_OBJECT_0)
@@ -211,10 +217,11 @@ extern "C" __declspec(dllexport) int tdml_check_synchronization(void* module, in
             }
             release.join();
             TORCH_CHECK(SUCCEEDED(releaseResult.load()), "Cannot release the independent queue gate");
-            output.cpu(); // Finish the query-only case; the wait assertions above already observed the fence.
+            // Finish the query-only case; the wait assertions above already observed the fence.
+            output.cpu();
             TORCH_CHECK(guard.queryStream(stream), "Completed work was reported as pending");
         }
-        std::puts("PASS: stream/device waits observed on the actual queue fence before readback");
+        std::puts("PASS in-module stream/device waits observed on the actual queue fence before readback");
         return 0;
     }
     catch (const std::exception& error)

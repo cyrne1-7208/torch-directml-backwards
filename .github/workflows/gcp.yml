@@ -68,11 +68,12 @@ jobs:
         run: tools\ci\cpu.ps1 -Revision $env:REVISION -Abis ($env:ABIS | ConvertFrom-Json)
       - name: 2.7. Prepare CPU-checked wheels for GPU testing
         if: fromJSON(inputs.plan).gpu
+        shell: powershell
         env:
           REVISION: ${{ inputs.revision }}
           ABIS: ${{ toJSON(fromJSON(inputs.plan).gpu_abis) }}
           CHECKS: ${{ toJSON(fromJSON(inputs.plan).checks) }}
-        run: .venv\Scripts\python.exe tools/ci/prepare.py --revision $env:REVISION --abis ($env:ABIS | ConvertFrom-Json) --checks ($env:CHECKS | ConvertFrom-Json)
+        run: .venv\Scripts\python.exe tools\ci\prepare.py --revision $env:REVISION --abis ($env:ABIS | ConvertFrom-Json) --checks ($env:CHECKS | ConvertFrom-Json)
       - name: 2.8. Upload GPU inputs
         if: fromJSON(inputs.plan).gpu
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -83,8 +84,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: 2.9. Save build results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-results-${{ github.run_attempt }}
           path: .work/ci/results/
@@ -129,7 +130,7 @@ jobs:
           token_format: access_token
           access_token_lifetime: 3600s
       - name: 3.4. Set up gcloud
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: 3.5. Quote affordable Spot T4 zones
         env:
           CLOUDSDK_AUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
@@ -224,8 +225,8 @@ jobs:
           REVISION: ${{ inputs.revision }}
         run: C:\tdml\windows.ps1 -Revision $env:REVISION
       - name: 4.3. Save GPU results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gpu-results-${{ github.run_attempt }}
           path: C:\tdml\results\
@@ -270,7 +271,7 @@ jobs:
           token_format: access_token
           access_token_lifetime: 3600s
       - name: 5.3. Set up gcloud
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: 5.4. Delete the VM and leftover boot disks
         env:
           CLOUDSDK_AUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}

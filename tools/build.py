@@ -106,8 +106,9 @@ def build(args):
 
     config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     runtime = config["tool"]["torch-directml"]
-    runtime_name = f"microsoft.ai.directml.{runtime['directml-version']}.nupkg"
-    runtime_url = f"https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/{runtime['directml-version']}/{runtime_name}"
+    runtime_version = runtime["directml-version"]
+    runtime_name = f"microsoft.ai.directml.{runtime_version}.nupkg"
+    runtime_url = f"https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/{runtime_version}/{runtime_name}"
     runtime_path = ROOT / "reference/directml" / runtime_name
     download(runtime_url, runtime_path, runtime["directml-sha256"])
 

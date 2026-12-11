@@ -19,7 +19,7 @@ function Assert-Hash([string]$Path, [string]$Expected) {
     }
 }
 
-function Download([string]$Url, [string]$Path, [string]$Hash) {
+function Get-Download([string]$Url, [string]$Path, [string]$Hash) {
     if (-not (Test-Path $Path)) {
         Invoke-WebRequest $Url -OutFile $Path -UseBasicParsing -TimeoutSec 300
     }
@@ -105,7 +105,7 @@ try {
         try {
             if (-not $Runtimes.ContainsKey($Target.abi)) {
                 $Sdk = Join-Path $Downloads "python.$($Target.python).nupkg"
-                Download $Target.python_url $Sdk $Target.python_sha256
+                Get-Download $Target.python_url $Sdk $Target.python_sha256
                 $Runtime = Join-Path $Root "runtimes\$($Target.abi)"
                 [IO.Compression.ZipFile]::ExtractToDirectory($Sdk, $Runtime)
                 $Runtimes[$Target.abi] = Join-Path $Runtime 'tools\python.exe'

@@ -403,7 +403,8 @@ def check_ops(device):
         device,
     )
     check("nonzero", torch.nonzero, (x > 0,), device)
-    # The legacy kernel flattens unique output to 1D without reshaping >1D input descriptors, and omits return_inverse/counts.
+    # The legacy kernel flattens unique output to 1D without reshaping >1D input descriptors,
+    # and omits return_inverse/counts.
     for return_inverse, return_counts in ((False, False), (True, False), (True, True)):
         check(
             f"unique/2d/inverse={return_inverse}/counts={return_counts}",

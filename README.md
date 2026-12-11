@@ -17,9 +17,9 @@ Windows x64, standard CPython with the GIL enabled, and DirectML 1.15.4.
 | 3.14 | Supported | Supported |
 | 3.15 | Not supported | Supported |
 
-GPU tests used an NVIDIA Tesla T4; other hardware remains unverified. See [validation details](docs/native-abi.md#runtime-checks).
+GPU checks used an NVIDIA T4; other hardware remains unverified. See [validation details](docs/native-abi.md#runtime-checks).
 
-## Quick Start
+## Quick start
 
 Use [Python](https://www.python.org/downloads/windows/), a DirectX 12 GPU driver and the [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 

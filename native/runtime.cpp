@@ -1,3 +1,5 @@
+#include "module.h"
+
 #include <c10/util/logging_common.h>
 #include <torch/version.h>
 

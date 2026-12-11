@@ -6,11 +6,6 @@ import threading
 DEVICE_TYPE = "privateuseone"
 
 
-def check_condition(condition, message):
-    if not condition:
-        raise AssertionError(message)
-
-
 def check_close(torch, actual, expected, label, rtol=1e-2, atol=1e-2):
     try:
         torch.testing.assert_close(actual, expected, rtol=rtol, atol=atol)
@@ -34,10 +29,8 @@ def check_autocast_values(torch, dml, enabled, dtype, label):
         torch.is_autocast_enabled(DEVICE_TYPE),
         torch.get_autocast_dtype(DEVICE_TYPE),
     )
-    check_condition(
-        reported_state == canonical_state == (enabled, dtype),
-        f"{label}: {reported_state}/{canonical_state}",
-    )
+    if not (reported_state == canonical_state == (enabled, dtype)):
+        raise AssertionError(f"{label}: {reported_state}/{canonical_state}")
 
 
 def check_autocast_state(torch, dml):
@@ -61,9 +54,8 @@ def check_autocast_state(torch, dml):
             )
             worker.start()
             worker.join()
-            check_condition(
-                thread_states == [False], f"thread inherited AMP: {thread_states}"
-            )
+            if thread_states != [False]:
+                raise AssertionError(f"Thread inherited AMP: {thread_states}")
         check_autocast_values(torch, dml, False, torch.float32, "context restore")
 
         class ProbeError(Exception):
@@ -81,11 +73,11 @@ def check_autocast_state(torch, dml):
 
 
 def check_registrations(torch):
-    check_condition(
+    if not (
         torch.privateuseone.get_amp_supported_dtype() == [torch.float16]
-        and torch.amp.autocast_mode.is_autocast_available(DEVICE_TYPE),
-        "FP16 autocast unavailable",
-    )
+        and torch.amp.autocast_mode.is_autocast_available(DEVICE_TYPE)
+    ):
+        raise AssertionError("FP16 autocast unavailable")
     for operator in (
         "mm",
         "matmul",
@@ -127,19 +119,15 @@ def check_registrations(torch):
         "linalg_vector_norm",
         "binary_cross_entropy",
     ):
-        check_condition(
-            has_kernel(torch, f"aten::{operator}", "AutocastPrivateUse1"),
-            f"missing policy: {operator}",
-        )
+        if not has_kernel(torch, f"aten::{operator}", "AutocastPrivateUse1"):
+            raise AssertionError(f"Missing policy: {operator}")
     for operator in (
         "reciprocal",
         "_amp_foreach_non_finite_check_and_unscale_",
         "_amp_update_scale_",
     ):
-        check_condition(
-            has_kernel(torch, f"aten::{operator}", "PrivateUse1"),
-            f"missing AMP helper: {operator}",
-        )
+        if not has_kernel(torch, f"aten::{operator}", "PrivateUse1"):
+            raise AssertionError(f"Missing AMP helper: {operator}")
 
 
 def check_policies(torch, device):
@@ -260,9 +248,8 @@ def check_fp32_loss(torch, device):
     target = torch.tensor([[1.0, -1.0, 1.0, -1.0]])
     with torch.autocast(DEVICE_TYPE, dtype=torch.float16):
         loss = functional.mse_loss(inputs.to(device), target.to(device))
-    check_condition(
-        loss.dtype is torch.float32 and loss.item() > 0, "sensitive MSE was not FP32"
-    )
+    if not (loss.dtype is torch.float32 and loss.item() > 0):
+        raise AssertionError("Sensitive MSE was not FP32")
     check_close(
         torch,
         loss.cpu(),
@@ -288,14 +275,12 @@ def check_exclusions(torch, device):
         explicit_dtype_output = functional.softmax(
             torch.tensor([[1.0, 2.0]], device=device), -1, dtype=torch.float16
         )
-    check_condition(autocast_result.dtype is torch.float16, "addmm was not autocast")
-    check_condition(
-        out_result.dtype is inplace_result.dtype is torch.float32,
-        "out= or in-place addmm was autocast",
-    )
-    check_condition(
-        explicit_dtype_output.dtype is torch.float16, "softmax ignored explicit dtype"
-    )
+    if autocast_result.dtype is not torch.float16:
+        raise AssertionError("addmm was not autocast")
+    if not (out_result.dtype is inplace_result.dtype is torch.float32):
+        raise AssertionError("out= or in-place addmm was autocast")
+    if explicit_dtype_output.dtype is not torch.float16:
+        raise AssertionError("softmax ignored explicit dtype")
     check_close(
         torch,
         autocast_result.float().cpu(),
@@ -312,10 +297,8 @@ def check_exclusions(torch, device):
             )
     except RuntimeError as error:
         message = str(error).lower()
-        check_condition(
-            "unsafe" in message and "autocast" in message,
-            f"unexpected BCE error: {error}",
-        )
+        if not ("unsafe" in message and "autocast" in message):
+            raise AssertionError(f"Unexpected BCE error: {error}")
     else:
         raise AssertionError("binary_cross_entropy was accepted under autocast")
 
@@ -343,10 +326,8 @@ def check_scaler_training(torch, device):
         with torch.autocast(DEVICE_TYPE, dtype=torch.float16):
             output = model(inputs.to(device))
             loss = functional.mse_loss(output, target.to(device)) / len(batches)
-        check_condition(
-            output.dtype is torch.float16 and loss.dtype is torch.float32,
-            "training dtype",
-        )
+        if not (output.dtype is torch.float16 and loss.dtype is torch.float32):
+            raise AssertionError("Training dtype")
         check_close(
             torch, output.float().cpu(), reference_output.detach(), "training output"
         )
@@ -359,11 +340,11 @@ def check_scaler_training(torch, device):
     gradient_norm = torch.nn.utils.clip_grad_norm_(
         model.parameters(), 0.05, foreach=False
     )
-    check_condition(
+    if not (
         gradient_norm.item() > 0.05
-        and torch.linalg.vector_norm(model.weight.grad).item() <= 0.0505,
-        "gradient clipping was not exercised",
-    )
+        and torch.linalg.vector_norm(model.weight.grad).item() <= 0.0505
+    ):
+        raise AssertionError("Gradient clipping was not exercised")
     weights_before = model.weight.detach().cpu().clone()
     reference_weights_before = reference_model.weight.detach().clone()
     torch.nn.utils.clip_grad_norm_(reference_model.parameters(), 0.05, foreach=False)
@@ -377,7 +358,8 @@ def check_scaler_training(torch, device):
         2e-2,
         2e-5,
     )
-    check_condition(scaler.get_scale() == 256, "finite step did not grow scale")
+    if scaler.get_scale() != 256:
+        raise AssertionError("Finite step did not grow scale")
 
     inputs, target = batches[0]
     for label, factor in (("Inf", float("inf")), ("NaN", float("nan"))):
@@ -385,34 +367,27 @@ def check_scaler_training(torch, device):
         with torch.autocast(DEVICE_TYPE, dtype=torch.float16):
             bad_loss = model(inputs.to(device)).float().sum() * factor
         scaler.scale(bad_loss).backward()
-        check_condition(
-            any(
-                not torch.isfinite(parameter.grad).all().item()
-                for parameter in model.parameters()
-            ),
-            f"{label} did not produce non-finite gradients",
-        )
+        if not any(
+            not torch.isfinite(parameter.grad).all().item()
+            for parameter in model.parameters()
+        ):
+            raise AssertionError(f"{label} did not produce non-finite gradients")
         weights_before, previous_scale = model.weight.cpu().clone(), scaler.get_scale()
         step_with_scaler(scaler, optimizer)
-        check_condition(
-            torch.equal(model.weight.cpu(), weights_before),
-            f"{label} update was not skipped",
-        )
-        check_condition(
-            scaler.get_scale() == previous_scale * 0.5,
-            f"{label} did not back off scale",
-        )
+        if not torch.equal(model.weight.cpu(), weights_before):
+            raise AssertionError(f"{label} update was not skipped")
+        if scaler.get_scale() != previous_scale * 0.5:
+            raise AssertionError(f"{label} did not back off scale")
     optimizer.zero_grad(set_to_none=True)
     with torch.autocast(DEVICE_TYPE, dtype=torch.float16):
         loss = functional.mse_loss(model(inputs.to(device)), target.to(device))
     scaler.scale(loss).backward()
     weights_before = model.weight.cpu().clone()
     step_with_scaler(scaler, optimizer)
-    check_condition(
-        not torch.equal(model.weight.cpu(), weights_before),
-        "recovery step did not update",
-    )
-    check_condition(scaler.get_scale() == 128, "recovery did not regrow scale")
+    if torch.equal(model.weight.cpu(), weights_before):
+        raise AssertionError("Recovery step did not update")
+    if scaler.get_scale() != 128:
+        raise AssertionError("Recovery did not regrow scale")
 
 
 def check_scaler_helpers(torch, device):
@@ -475,18 +450,19 @@ def main():
     check_registrations(torch)
     print("PASS AMP registrations")
     if args.cpu_only:
-        print("GPU checks skipped (--cpu-only)")
+        print("GPU checks not run (--cpu-only)")
         return
     if not dml.is_available():
         raise RuntimeError("A DirectML GPU is required; use --cpu-only for CPU Check")
     device = dml.device()
-    check_condition(device.type == DEVICE_TYPE, f"unexpected device type: {device}")
+    if device.type != DEVICE_TYPE:
+        raise AssertionError(f"Unexpected device type: {device}")
     check_policies(torch, device)
     check_scaler_helpers(torch, device)
     check_fp32_loss(torch, device)
     check_exclusions(torch, device)
     check_scaler_training(torch, device)
-    print(f"PASS FP16 SGD/GradScaler on {dml.device_name(0)}")
+    print(f"PASS FP16 SGD/GradScaler on {dml.device_name(device.index)}")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,8 @@ extern "C"
     alignas(16) __declspec(dllexport) extern const float tdml_resample_output_offsets[4] = {0.0f, 0.0f, -0.5f, -0.5f};
 }
 
-// Called from the original array initialization; RBP is the caller's frame. Update the array and XMM0 without changing general-purpose registers.
+// Called from the original array initialization; RBP is the caller's frame.
+// Update the array and XMM0 without changing general-purpose registers.
 // The caller next constructs a vector and does not read the comparison flags modified here.
 // Mode 1 is LINEAR. Apply half-pixel H/W offsets only when align_corners=False; leave N/C offsets at zero.
 #define TDML_RESAMPLE_OFFSETS(name, mode, align, destination, values)                                                  \

@@ -21,7 +21,7 @@ This creates `.venv` with Python 3.12 and the development tools from `uv.lock`. 
 | wheel | Assemble and inspect wheel distributions |
 | Ruff | Check Python code |
 
-Use `.venv/bin/python` on Linux or `.venv/Scripts/python.exe` on Windows to run the build tools.
+Use `.venv/bin/python` on Linux or `.venv\Scripts\python.exe` on Windows to run the build tools.
 
 ## Native build tools
 

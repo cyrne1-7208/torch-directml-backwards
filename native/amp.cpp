@@ -13,8 +13,10 @@
 namespace torch_dml
 {
     // Use the PyTorch DLL constructor and existing schemas to avoid adding schema-inference TLS to this extension.
-    __declspec(dllimport) void
-    ConstructCpp(torch::CppFunction*, c10::KernelFunction, std::optional<c10::impl::CppSignature>, std::unique_ptr<c10::FunctionSchema>) asm(
+    __declspec(dllimport) void ConstructCpp(torch::CppFunction*,
+                                            c10::KernelFunction,
+                                            std::optional<c10::impl::CppSignature>,
+                                            std::unique_ptr<c10::FunctionSchema>) asm(
         "??0CppFunction@torch@@AEAA@VKernelFunction@c10@@V?$optional@VCppSignature@impl@c10@@@std@@V?$unique_ptr@UFunctionSchema@c10@@U?$default_delete@UFunctionSchema@c10@@@std@@@5@@Z");
 } // namespace torch_dml
 
@@ -131,7 +133,8 @@ namespace
             fallback.fallback(torch::CppFunction::makeFallthrough());
             // PyTorch's KERNEL macro requires the registration variable to be named m.
             KernelRegistration m(kernels);
-            // Use PyTorch's FP16 policy for matrix products and convolutions; leave out= and in-place overloads unchanged.
+            // Use PyTorch's FP16 policy for matrix products and convolutions;
+            // leave out= and in-place overloads unchanged.
             KERNEL(at::kPrivateUse1, mm, lower_precision_fp)
             KERNEL(at::kPrivateUse1, matmul, lower_precision_fp)
             KERNEL(at::kPrivateUse1, bmm, lower_precision_fp)

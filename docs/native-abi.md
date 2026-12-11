@@ -109,7 +109,7 @@ reference/cpython/3.15.2/python.3.15.2.nupkg
   --output .work/cp315-torch2.15.0-win_amd64/build/torch_directml_native.cp315-win_amd64.pyd
 ```
 
-On Windows, use `.venv/Scripts/python.exe` and a developer command prompt with Clang and the Windows SDK; omit `--windows-sdk`. The build extracts headers and import libraries from the selected distributions. For 3.12, select its PyTorch wheel and omit `--python-sdk`. Output directories are separated by Python ABI and PyTorch version.
+On Windows, use `.venv\Scripts\python.exe` and a developer command prompt with Clang and the Windows SDK; omit `--windows-sdk`. The build extracts headers and import libraries from the selected distributions. For 3.12, select its PyTorch wheel and omit `--python-sdk`. Output directories are separated by Python ABI and PyTorch version.
 
 For PyTorch 2.14.1 on CPython 3.12 through 3.14, select its matching Python wheel and keep the same CPython SDK. Compilation uses the selected wheel's headers and import libraries. CPython 3.15 requires PyTorch 2.15.0: the official 2.14.1 CPU wheel crashes during threaded autograd and process cleanup even without this extension.
 
@@ -119,12 +119,12 @@ For PyTorch 2.14.1 on CPython 3.12 through 3.14, select its matching Python whee
 
 With the built wheel installed on Windows, run these scripts from the repository root:
 
-```sh
-python tests/check_backend.py
-python tests/check_ops.py
-python tests/check_nn.py
-python tests/check_functions.py
-python tests/check_amp.py
+```powershell
+.venv\Scripts\python.exe tests\check_backend.py
+.venv\Scripts\python.exe tests\check_ops.py
+.venv\Scripts\python.exe tests\check_nn.py
+.venv\Scripts\python.exe tests\check_functions.py
+.venv\Scripts\python.exe tests\check_amp.py
 ```
 
 | Script | Checks |
@@ -139,9 +139,9 @@ Numerical checks compare values, shapes, dtypes and devices with CPU references.
 
 For CPU Check without a GPU, run:
 
-```sh
-python tests/check_backend.py --cpu-only
-python tests/check_amp.py --cpu-only
+```powershell
+.venv\Scripts\python.exe tests\check_backend.py --cpu-only
+.venv\Scripts\python.exe tests\check_amp.py --cpu-only
 ```
 
 Supported combinations and tested hardware are listed in the [README](../README.md#compatibility). The `torch.accelerator` memory-statistics and cache-control APIs are not implemented.
@@ -152,14 +152,14 @@ CI also builds and runs a small C++ checks DLL against each target's PyTorch hea
 
 To build the same checks on Windows, use the [native build environment](development.md#native-build-tools) with CMake 3.25 or newer and Ninja on `PATH`:
 
-```sh
-python tools/build.py build cp312 2.15.0 --native-checks --work-dir .work/check-build --output-dir .work/check-artifacts
+```powershell
+.venv\Scripts\python.exe tools\build.py build cp312 2.15.0 --native-checks --work-dir .work\check-build --output-dir .work\check-artifacts
 ```
 
 Install the wheel generated in `.work/check-artifacts/` with the target interpreter, then run:
 
-```sh
-python tests/check_backend.py --native-checks .work/check-artifacts/native_checks.dll
+```powershell
+.venv\Scripts\python.exe tests\check_backend.py --native-checks .work\check-artifacts\native_checks.dll
 ```
 
 Add `--cpu-only` to run only the native CPU checks. The adjacent `native_checks.json` contains internal function addresses and the matching extension hash, so LIEF is needed only in the build environment. A mismatched installed extension is rejected before calling those addresses. Without `--native-checks`, the standalone script reports the independent queue/fence check as not run.
